@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rl-lens"
+version = "0.2.1"
+description = "Framework-independent RL semantic instrumentation with OpenTelemetry"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {file = "LICENSE"}
+dependencies = []
+
+[project.urls]
+Repository = "https://github.com/jankjn/rl-lens"
+Issues = "https://github.com/jankjn/rl-lens/issues"
+
+[project.optional-dependencies]
+otel = [
+    "opentelemetry-sdk>=1.45.0,<1.46",
+    "opentelemetry-exporter-otlp-proto-http>=1.45.0,<1.46",
+    "opentelemetry-exporter-otlp-json-file>=0.66b2,<0.67",
+]
+test = ["pytest>=7"]
+release = ["build", "twine"]
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+rl_lens = ["*.md", "py.typed"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 119
+
+[tool.ruff.lint]
+select = ["C", "E", "F", "I", "W"]
+ignore = ["C408", "C420", "C901", "E501", "E731", "E741", "W605"]
+
+[tool.ruff.lint.isort]
+lines-after-imports = 2
+known-first-party = ["rl_lens"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
