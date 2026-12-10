@@ -29,21 +29,25 @@ Create a PyPI account and enable two-factor authentication. Check that the
 `rl-lens` project name is available or that you control the existing project.
 A missing project page does not guarantee that a name can be registered.
 
-The recommended automation is PyPI Trusted Publishing with GitHub Actions:
+The release workflow is `.github/workflows/workflow.yaml` and publishes through
+PyPI Trusted Publishing. Configure the publisher using owner `jankjn`, repository
+`rl-lens`, workflow filename `workflow.yaml`, and environment `pypi`.
 
-1. Add a release workflow under `.github/workflows/` that builds and validates the
-   wheel and source distribution, then passes those artifacts to a publishing job.
-2. Create a GitHub environment for publishing and configure any required reviewers.
-   The publishing job uses that environment and `id-token: write` permission.
-3. Register a pending publisher in PyPI using the owner `jankjn`, repository
-   `rl-lens`, the exact workflow filename, and the matching environment name.
-4. Use `pypa/gh-action-pypi-publish` in the publishing job. Keep package publishing
-   separate from untrusted pull-request execution.
+To publish, commit the intended `project.version` on `main`, then push a matching
+`v<project.version>` tag. The workflow checks that the tag matches the package
+version and its commit belongs to `main`, runs pre-commit and tests, builds and
+checks both distributions, and verifies the installed wheel's file exporter.
+Only then does the publishing job request an OIDC token and upload to PyPI.
 
-This repository does not configure a publisher or upload a release automatically.
-For a manual release, use a PyPI API token stored outside the repository, and
-explicitly select the public PyPI upload endpoint. Do not reuse a private index's
-credentials or assume the default `.pypirc` profile points to PyPI.
+The workflow can also be started manually. Select a version tag to publish, or
+select a branch to run build validation without publishing. The `pypi`
+environment may require approval if configured in repository settings. No PyPI
+API token or password is needed by the workflow.
+
+For a manual release outside GitHub Actions, use a PyPI API token stored outside
+the repository and explicitly select the public PyPI upload endpoint. Do not
+reuse a private index's credentials or assume the default `.pypirc` profile
+points to PyPI.
 
 References:
 

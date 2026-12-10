@@ -1,0 +1,110 @@
+name: Publish to PyPI
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pypi-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Test and build distributions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Check release tag
+        if: github.ref_type == 'tag'
+        run: |
+          python - <<'PY'
+          import os
+          import tomllib
+          from pathlib import Path
+
+          version = tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"]
+          expected = f"v{version}"
+          actual = os.environ["GITHUB_REF_NAME"]
+          if actual != expected:
+              raise SystemExit(f"Release tag {actual!r} does not match {expected!r}")
+          PY
+          git merge-base --is-ancestor HEAD origin/main
+      - name: Install test and build tools
+        run: python -m pip install '.[otel,test,release]' pre-commit
+      - name: Run pre-commit
+        run: pre-commit run --all-files
+      - name: Run tests
+        run: python -m pytest -q
+      - name: Build distributions
+        run: |
+          python -m build
+          python -m twine check dist/*
+      - name: Verify installed wheel and file export
+        run: |
+          python -m venv "$RUNNER_TEMP/wheel-smoke"
+          wheel=(dist/*.whl)
+          "$RUNNER_TEMP/wheel-smoke/bin/python" -m pip install "${wheel[0]}[otel]"
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/wheel-smoke/bin/python" -I - <<'PY'
+          import json
+          import os
+          import sys
+          import tempfile
+          from pathlib import Path
+
+          import rl_lens
+
+          assert Path(rl_lens.__file__).is_relative_to(Path(sys.prefix))
+          with tempfile.TemporaryDirectory() as directory:
+              os.environ.update(
+                  RL_LENS_ENABLED="true",
+                  RL_LENS_EXPORTER="file",
+                  OTEL_EXPORTER_FILE_DIR=directory,
+              )
+              rl_lens.initialize_run("release-smoke")
+              with rl_lens.RLTracer().actor_step(step=0) as span:
+                  assert span.headers().get("traceparent")
+              rl_lens.flush()
+              spans = [
+                  span
+                  for path in Path(directory).rglob("*.jsonl")
+                  for line in path.read_text().splitlines()
+                  for resource in json.loads(line)["resourceSpans"]
+                  for scope in resource["scopeSpans"]
+                  for span in scope["spans"]
+              ]
+              assert any(span["name"] == "rl.actor.step" for span in spans)
+          PY
+      - uses: actions/upload-artifact@v7
+        with:
+          name: distributions
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    name: Publish distributions
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/rl-lens
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: distributions
+          path: dist/
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
