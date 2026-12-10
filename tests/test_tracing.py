@@ -800,6 +800,26 @@ def test_stage_can_restore_context_before_manual_end(tmp_path, fail):
     assert json.loads(attributes(result)["rl.advantage.results"]) == [{"sample_index": "1", "mean": 0.5}]
 
 
+def test_stage_as_otel_parent_restores_context_without_ending_or_marking_span(tmp_path):
+    from opentelemetry.trace import get_current_span
+
+    previous = get_current_span()
+    with stage("outer") as outer, outer.as_otel_parent():
+        assert get_current_span() is outer.span
+        with stage("inner") as inner:
+            with pytest.raises(ValueError, match="business error"), inner.as_otel_parent():
+                assert get_current_span() is inner.span
+                with stage("disabled", active=False).as_otel_parent():
+                    assert get_current_span() is inner.span
+                raise ValueError("business error")
+            assert get_current_span() is outer.span
+            assert inner.span.is_recording()
+    assert get_current_span() is previous
+    (inner_record,) = [span for span in records(tmp_path) if span["name"] == "inner"]
+    assert inner_record.get("status", {}).get("code", 0) == 0
+    assert not inner_record.get("events")
+
+
 def test_stage_restores_context_when_end_raises(monkeypatch):
     observation = stage("failure", active=False)
     failure = OSError("span end unavailable")

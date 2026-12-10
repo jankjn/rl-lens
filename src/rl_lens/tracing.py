@@ -373,6 +373,22 @@ class Stage:
             if token is not None:
                 _CURRENT.reset(token)
 
+    @contextmanager
+    def as_otel_parent(self) -> Iterator[None]:
+        """Make this stage the current parent for native OpenTelemetry spans.
+
+        Restore the previous context on exit. The stage owns its end time and
+        error status. A stage without a span preserves the current parent.
+        """
+        if self.span is None:
+            yield
+            return
+
+        from opentelemetry.trace import use_span
+
+        with use_span(self.span, end_on_exit=False, record_exception=False, set_status_on_exception=False):
+            yield
+
     @best_effort
     def set(self, key: str, value: Any) -> None:
         if self.span is not None and value is not None and not self._ended:

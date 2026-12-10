@@ -147,7 +147,7 @@ assert _get_tracer() is None
 with warnings.catch_warnings(record=True) as emitted:
     warnings.simplefilter("always")
     for _ in range(2):
-        with Stage("disabled-operation") as operation:
+        with Stage("disabled-operation") as operation, operation.as_otel_parent():
             assert operation.span is None
     assert not emitted
 assert not any(name.startswith("opentelemetry") for name in sys.modules)

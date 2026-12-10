@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rl-lens"
-version = "0.2.1"
+version = "0.2.2"
 description = "Framework-independent RL semantic instrumentation with OpenTelemetry"
 readme = "README.md"
 requires-python = ">=3.10"

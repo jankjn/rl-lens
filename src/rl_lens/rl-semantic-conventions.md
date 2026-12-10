@@ -300,10 +300,12 @@ Actor 侧一次完整轮次，从本轮实际工作开始到完成、失败或�
 | `rl.group.id`                                          | Development | Conditionally Required：prompt group 已知 | string     | Agentic 本次成组采样的分组身份；各 Session 具有独立身份。                   |
 | `rl.session.id`                                        | Development | Conditionally Required：Agentic           | string     | 对应完整 Session 身份                                                                  |
 | `rl.sample.input`                                      | Development | Required：输入可取得时                    | string     | 完整原始题目／messages 的 JSON；保持文本或消息结构，不填格式化后的猜测                 |
-| `rl.sample.response`                                   | Development | Conditionally Required：已有实际输出      | string     | JSON 数组，每项保存 export_id、可取得的 name 及 text 或 messages；多 Export 不任选一条 |
+| `rl.sample.response`                                   | Development | Conditionally Required：已有实际输出      | string     | JSON 数组，每项保存 export_id、可取得的 name 及 text 或 messages；已有评分时附 reward 和 reward_key，未配置选键时为 null；多 Export 不任选一条 |
 | `rl.model.name`、`rl.backend.name`、`rl.model.version` | Development | Conditionally Required：唯一且已知        | string     | 本次真实执行的模型、后端和参数快照                                                     |
 
 普通和 Agentic 的样本 span 在来源已知时记录 `rl.prompt.id`。一次采样的所有 Export 保留同一题目身份。普通 rollout 的 response 保存实际生成文本和框架状态 status；取消／失败时保留已有部分文本，`rl.sample.cancelled=true` 表示已确认丢弃，不把部分文本冒充完整答案。Agentic response 由各 Export 的状态树分支取得最后的 assistant 消息，不把混合工具观察的训练 continuation 冒充最终回答。完整轨迹继续记录在 `rl.agent.run`。失败／无输出时省略 response，不用空字符串表示未知。
+
+rl.sample.response 只记录该 span 结束时已经取得的 reward，不为等待后续评分延长生命周期；reward_key 与下游实际使用的训练或评估选键一致。
 
 ### Span: `rl.reward.batch`
 
@@ -351,9 +353,9 @@ Actor 侧一次完整轮次，从本轮实际工作开始到完成、失败或�
 | `rl.model.name`      | Development | Conditionally Required：采用模型评分且使用单个模型 | string     | 当前操作使用的模型名称，不用算法名称代替。                         | `reward-model`                                                                                                        |
 | `rl.backend.name`    | Development | Conditionally Required：模型执行后端已知且唯一     | string     | 实际模型执行后端；Ray 不属于模型执行后端。                         | `megatron`                                                                                                            |
 | `rl.model.version`   | Development | Conditionally Required：使用唯一已知参数快照       | string     | 实际使用／交付的参数版本，不填期望版本；混合版本在轨迹中逐段记录。 | `snapshot-48`                                                                                                         |
-| `rl.reward.results`  | Development | Required：对应结果可取得时                         | string     | 逐 Export 的评分结果。\[1\] 值为完整 JSON 字符串。                 | `[{"prompt_id":"prompt_…","sample_id":"s1","export_id":"export-1","source":"verifier","status":"valid","value":2.0}]` |
+| `rl.reward.results`  | Development | Required：对应结果可取得时                         | string     | 逐 Export 的评分结果。\[1\] 值为完整 JSON 字符串。                 | `[{"prompt_id":"prompt_…","sample_id":"s1","export_id":"export-1","source":"verifier","status":"valid","reward":2.0,"reward_key":null,"score":2.0}]` |
 
-**\[1\] `rl.reward.results`:** 来源已知时，逐条评分 span 记录 `rl.prompt.id`，评分明细（含批量、失败及无效结果）使用 `prompt_id`。同一评分批次可以有多个题目 ID，各结果行分别记录。每项包含 export_id、source、status（valid／invalid／error）、标量或复合 value；复合值明确标量选择口径，失败／无效时记录 reason。不能只保存批次平均值。零分、负分或答案错误可以是成功评分；多个独立评分调用组成方案时，`rl.reward.batch` 表示完整批次，`rl.reward.score` 只表示本次实际调用；聚合或变换后的最终值放在 batch 上。
+**\[1\] `rl.reward.results`:** 来源已知时，逐条评分 span 记录 `rl.prompt.id`，评分明细（含批量、失败及无效结果）使用 `prompt_id`。同一评分批次可以有多个题目 ID，各结果行分别记录。每项包含 export_id、source、status（valid／invalid／error）；有评分返回值时记录完整原始 reward（数值或字典）和同级的 reward_key，未配置选键时 reward_key 为 null。可取得训练或评估使用的标量时，另外记录 score；失败／无效时记录 reason。训练使用 reward_key；评估优先使用 eval_reward_key，未配置时回退到 reward_key。不能只保存批次平均值。零分、负分或答案错误可以是成功评分；多个独立评分调用组成方案时，`rl.reward.batch` 表示完整批次，`rl.reward.score` 只表示本次实际调用；聚合或变换后的最终值放在 batch 上。
 
 ### Span: `rl.reference.log_probs`
 
